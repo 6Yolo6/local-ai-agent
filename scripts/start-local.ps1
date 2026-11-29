@@ -56,7 +56,14 @@ foreach ($item in $needed) {
             if ((Get-FileHash -LiteralPath $runtimeJar -Algorithm SHA256).Hash.ToLowerInvariant() -ne $artifactHash) {
                 throw 'Backend runtime archive verification failed.'
             }
-            Start-LocalProcess 'backend' $JavaExe @('-Xms128m', '-Xmx384m', '-Dfile.encoding=UTF-8', '-jar', ('"' + $runtimeJar + '"')) $ProjectRoot
+            $javaArguments = @('-Xms128m', '-Xmx384m', '-Dfile.encoding=UTF-8', '-jar', ('"' + $runtimeJar + '"'))
+            if ($LocalConfig.PSObject.Properties['gyingBaseUrl']) {
+                $origin = $LocalConfig.gyingBaseUrl
+                if ($origin -isnot [string] -or $origin -cnotmatch '\Ahttp://127\.0\.0\.1:[1-9][0-9]{0,4}\z' -or
+                    [int]($origin.Split(':')[-1]) -gt 65535) { throw 'gyingBaseUrl must be an HTTP IPv4 loopback origin with an explicit port.' }
+                $javaArguments += '--local-ai.gying.base-url=' + $origin
+            }
+            Start-LocalProcess 'backend' $JavaExe $javaArguments $ProjectRoot
             Wait-LocalHttp 'backend' 'http://127.0.0.1:5000/api/health'
             Wait-LifecycleReady 'backend'
         }

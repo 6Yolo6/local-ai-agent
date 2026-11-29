@@ -32,7 +32,7 @@ NORMAL 是片库存量状态，`validatedAt` 是已有的历史检查时间，�
 
 ## 连接与限制
 
-默认地址为 `http://127.0.0.1:8880`。可使用 `LOCAL_AI_GYING_BASE_URL` 或 Spring 属性 `local-ai.gying.base-url` 覆盖；仅接受带明确端口的 HTTP 字面回环地址 `127.0.0.1`、`[::1]`，不能包含用户凭据、路径、查询串或片段。不使用 localhost DNS，不走系统代理，不跟随跳转，也不自动重试。
+默认地址为 `http://127.0.0.1:8880`。Windows 的 `start-local.ps1` 可从 `.local/environment.json` 读取 `gyingBaseUrl`（如 `http://127.0.0.1:18880`），作为 Spring 属性 `local-ai.gying.base-url` 传给后端。该启动设置只接受带明确端口的 HTTP IPv4 回环地址，不含凭据、路径、查询串或片段。Spring 客户端也接受 IPv6 字面回环地址，不使用 localhost DNS，不走系统代理，不跟随跳转，也不自动重试。
 
 只调用两个公开 GET；禁止搜索转存、发布、修复、管理接口。公开 GET 本身仍会产生 GYING 现有的访问/搜索统计。
 
