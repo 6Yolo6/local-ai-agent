@@ -50,6 +50,10 @@ public class OllamaService {
         catch (IOException invalid) { return "invalid"; }
     }
 
+    public String embeddingModelName(String fallback) throws IOException {
+        return modelApi == null ? fallback : modelApi.model("embedding", fallback);
+    }
+
     /** Only loopback endpoints are permitted so workspace evidence cannot leave this machine. */
     private String endpoint(String path) throws OllamaException {
         return endpoint(path, "chat");

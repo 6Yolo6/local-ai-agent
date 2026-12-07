@@ -11,7 +11,8 @@
         <dt>工作模式</dt><dd>{{ store.status.assistantMode || 'read-only' }}</dd></dl>
     </section>
     <section class="config-block">
-      <h2>启动与验证</h2>
+      <h2>网页配置与验证</h2>
+      <p>在 GYING 管理后台的「AI 模型配置」页面编辑并保存聊天、影视研究、语义向量和三盘目录识别模型。密钥加密保存、不回显；本地助手通过既有认证桥接同步，后台显示「已应用」后生效，无需为模型配置重启服务。</p>
       <p>在私有 .local/model-providers.json 配置 chat / research / embedding 的 provider、baseUrl、model 和 apiKeyFile，再仅重启受影响的 backend。provider 为 OLLAMA 或 OPENAI；密钥放在独立私有文件，页面不会显示密钥。</p>
       <p>启用外部 API 后，对应问题和只读工具证据会发送到该站点。默认不启用外部调用；外部向量模型还须配置固定 revision 并另建索引，不能直接复用本地 BGE-M3 索引。</p>
       <pre>Ollama           http://127.0.0.1:11434

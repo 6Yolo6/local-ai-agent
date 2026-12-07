@@ -18,6 +18,8 @@ import org.springframework.stereotype.Component;
 
 @Component
 public class ModelApiClient {
+    private volatile java.util.Map<String, ModelApiProperties.Profile> runtime = java.util.Map.of();
+    private volatile long runtimeVersion;
     private final ModelApiProperties properties;
     private final ObjectMapper mapper = new ObjectMapper();
     private final OkHttpClient http = new OkHttpClient.Builder().connectTimeout(5, TimeUnit.SECONDS)
@@ -25,15 +27,55 @@ public class ModelApiClient {
 
     public ModelApiClient(ModelApiProperties properties) { this.properties = properties; }
 
-    public ModelApiProperties.Profile profile(String role) {
-        var configured = switch (role) {
+    public long runtimeVersion() { return runtimeVersion; }
+
+    public synchronized void applySettings(JsonNode document) throws IOException {
+        if (!document.path("version").isIntegralNumber() || document.path("version").asLong() < 0
+                || !document.path("profiles").isObject()) throw error("MODEL_CONFIG_INVALID", "模型配置同步格式无效");
+        long version = document.path("version").asLong();
+        if (version == runtimeVersion) return;
+        java.util.Map<String, ModelApiProperties.Profile> profiles = new java.util.HashMap<>();
+        for (String role : Set.of("chat", "research", "embedding")) {
+            JsonNode input = document.path("profiles").path(role);
+            if (input.isMissingNode()) continue;
+            var profile = new ModelApiProperties.Profile();
+            profile.setProvider(input.path("provider").asText());
+            profile.setBaseUrl(input.path("baseUrl").asText());
+            profile.setModel(input.path("model").asText());
+            profile.setApiKey(input.path("apiKey").asText());
+            profile.setRevision(input.path("revision").asText());
+            profile.setStructuredMode(input.path("structuredMode").asText());
+            HttpUrl base = HttpUrl.parse(profile.getBaseUrl());
+            if (!Set.of("OLLAMA", "OPENAI").contains(profile.getProvider()) || base == null
+                    || !base.username().isEmpty() || !base.password().isEmpty() || base.query() != null || base.fragment() != null
+                    || !base.isHttps() && !Set.of("127.0.0.1", "localhost", "::1").contains(base.host())
+                    || "OLLAMA".equals(profile.getProvider()) && !Set.of("127.0.0.1", "localhost", "::1").contains(base.host())
+                    || !profile.getModel().matches("[A-Za-z0-9][A-Za-z0-9_.:/-]{0,99}")
+                    || !Set.of("JSON_SCHEMA", "JSON_OBJECT").contains(profile.getStructuredMode())
+                    || profile.getApiKey().length() > 4096 || profile.getApiKey().chars().anyMatch(character -> character < 33 || character > 126)
+                    || "embedding".equals(role) && "OPENAI".equals(profile.getProvider()) && profile.getRevision().isBlank())
+                throw error("MODEL_CONFIG_INVALID", "模型配置同步校验失败");
+            profiles.put(role, profile);
+        }
+        runtime = java.util.Map.copyOf(profiles);
+        runtimeVersion = version;
+    }
+
+    private ModelApiProperties.Profile configured(String role) {
+        var override = runtime.get(role);
+        if (override != null) return override;
+        return switch (role) {
             case "research" -> properties.getResearch();
             case "embedding" -> properties.getEmbedding();
             default -> properties.getChat();
         };
+    }
+
+    public ModelApiProperties.Profile profile(String role) {
+        var configured = configured(role);
         if ("research".equals(role) && configured.getProvider().isBlank()) {
             var inherited = new ModelApiProperties.Profile();
-            var chat = properties.getChat();
+            var chat = configured("chat");
             inherited.setProvider(chat.getProvider()); inherited.setBaseUrl(chat.getBaseUrl());
             inherited.setApiKey(chat.getApiKey()); inherited.setApiKeyFile(chat.getApiKeyFile());
             inherited.setModel(configured.getModel().isBlank() ? chat.getModel() : configured.getModel());
@@ -85,7 +127,7 @@ public class ModelApiClient {
         return value;
     }
 
-    public ObjectNode chat(String role, String fallbackModel, ArrayNode messages, ArrayNode tools,
+    public synchronized ObjectNode chat(String role, String fallbackModel, ArrayNode messages, ArrayNode tools,
             JsonNode schema, int maxTokens, long remainingMillis) throws IOException {
         var request = mapper.createObjectNode().put("model", model(role, fallbackModel)).put("stream", false)
                 .put("max_tokens", maxTokens).put("temperature", 0);
@@ -177,7 +219,7 @@ public class ModelApiClient {
         return result;
     }
 
-    public ArrayNode embed(String model, java.util.List<String> texts, long remainingMillis) throws IOException {
+    public synchronized ArrayNode embed(String model, java.util.List<String> texts, long remainingMillis) throws IOException {
         var request = mapper.createObjectNode().put("model", model).put("encoding_format", "float");
         request.set("input", mapper.valueToTree(texts));
         var response = exchange("embedding", "/embeddings", request, remainingMillis);
@@ -198,7 +240,7 @@ public class ModelApiClient {
         return result;
     }
 
-    public String digest(String model) throws IOException {
+    public synchronized String digest(String model) throws IOException {
         String revision = profile("embedding").getRevision();
         if (revision.isBlank() || revision.length() > 160 || revision.chars().anyMatch(character -> character < 32)) {
             throw error("EMBEDDING_MODEL_MISMATCH", "外部向量模型须配置固定版本，并使用该版本重建索引");
@@ -208,7 +250,7 @@ public class ModelApiClient {
         catch (java.security.NoSuchAlgorithmException unavailable) { throw new IOException("SHA-256 unavailable"); }
     }
 
-    public JsonNode models() throws IOException { return exchange("chat", "/models", null, 3000); }
+    public synchronized JsonNode models() throws IOException { return exchange("chat", "/models", null, 3000); }
 
     private JsonNode exchange(String role, String route, JsonNode body, long remainingMillis) throws IOException {
         if (remainingMillis <= 0) throw error("TIMEOUT", "模型执行超时");

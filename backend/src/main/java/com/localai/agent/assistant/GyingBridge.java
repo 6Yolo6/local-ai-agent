@@ -20,6 +20,8 @@ import java.util.concurrent.*;
 /** Outbound-only catalog bridge: the local assistant remains bound to loopback. */
 @Component
 public class GyingBridge {
+    @Autowired
+    private com.localai.agent.ollama.ModelApiClient modelSettings;
     private final AssistantService assistant; private final ObjectMapper mapper;
     private final HttpUrl origin; private final String tokenFile;
     private final OkHttpClient client = new OkHttpClient.Builder().proxy(Proxy.NO_PROXY)
@@ -74,7 +76,12 @@ public class GyingBridge {
                 if(blocked) return;
                 renewOnce();
                 if(stopping) return;
-                try { post("api/internal/ai/heartbeat",mapper.createObjectNode(),Files.readString(Path.of(tokenFile)).trim()); }
+                try {
+                    String token = Files.readString(Path.of(tokenFile)).trim();
+                    post("api/internal/ai/heartbeat",mapper.createObjectNode(),token);
+                    if (modelSettings != null) post("api/internal/ai/model-settings",
+                            mapper.createObjectNode().put("appliedVersion", modelSettings.runtimeVersion()), token);
+                }
                 catch(Exception ignored) { }
             },0,5,TimeUnit.SECONDS);
         }
@@ -88,6 +95,13 @@ public class GyingBridge {
             String token=Files.readString(Path.of(tokenFile)).trim();
             if(token.isEmpty())return;
             if(pending==null) {
+                if (modelSettings != null) {
+                    try {
+                        JsonNode settings = post("api/internal/ai/model-settings",
+                                mapper.createObjectNode().put("appliedVersion", modelSettings.runtimeVersion()), token);
+                        modelSettings.applySettings(settings);
+                    } catch (Exception ignored) { }
+                }
                 JsonNode claim=post("api/internal/ai/claim",mapper.createObjectNode().put("leaseProtocol",1),token);
                 if(!claim.has("jobId"))return;
                 String id=claim.path("jobId").asText(),lease=claim.path("lease").asText();
