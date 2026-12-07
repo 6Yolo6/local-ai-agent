@@ -19,7 +19,8 @@ class ModelSettingsSyncTest {
         client.applySettings(settings("OPENAI", "https://api.example/v1"));
         assertThat(client.runtimeVersion()).isEqualTo(1);
         assertThat(client.profile("chat").getModel()).isEqualTo("fixture-model");
-        assertThat(client.profile("research").getApiKey()).isEqualTo("fixture-key");
+        assertThat(client.profile("research").getApiKey()).isEmpty();
+        assertThat(client.profile("research").getProvider()).isEmpty();
         assertThat(client.profile("embedding").getModel()).isEqualTo("environment-embedding");
         assertThat(properties.getChat().getProvider()).isEmpty();
     }

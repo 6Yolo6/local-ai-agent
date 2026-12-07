@@ -75,7 +75,7 @@ public class ModelApiClient {
         var configured = configured(role);
         if ("research".equals(role) && configured.getProvider().isBlank()) {
             var inherited = new ModelApiProperties.Profile();
-            var chat = configured("chat");
+            var chat = properties.getChat();
             inherited.setProvider(chat.getProvider()); inherited.setBaseUrl(chat.getBaseUrl());
             inherited.setApiKey(chat.getApiKey()); inherited.setApiKeyFile(chat.getApiKeyFile());
             inherited.setModel(configured.getModel().isBlank() ? chat.getModel() : configured.getModel());
