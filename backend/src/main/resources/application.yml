@@ -16,6 +16,26 @@ spring:
         sse-endpoint: /sse
         sse-message-endpoint: /mcp/message
 local-ai:
+  models:
+    chat:
+      provider: ${LOCAL_AI_CHAT_PROVIDER:OLLAMA}
+      base-url: ${LOCAL_AI_CHAT_BASE_URL:}
+      model: ${LOCAL_AI_CHAT_MODEL:}
+      api-key: ${LOCAL_AI_CHAT_API_KEY:}
+      api-key-file: ${LOCAL_AI_CHAT_API_KEY_FILE:}
+    research:
+      provider: ${LOCAL_AI_RESEARCH_PROVIDER:}
+      base-url: ${LOCAL_AI_RESEARCH_BASE_URL:}
+      model: ${LOCAL_AI_RESEARCH_MODEL:}
+      api-key: ${LOCAL_AI_RESEARCH_API_KEY:}
+      api-key-file: ${LOCAL_AI_RESEARCH_API_KEY_FILE:}
+      structured-mode: ${LOCAL_AI_RESEARCH_STRUCTURED_MODE:JSON_SCHEMA}
+    embedding:
+      provider: ${LOCAL_AI_EMBEDDING_PROVIDER:OLLAMA}
+      base-url: ${LOCAL_AI_EMBEDDING_BASE_URL:}
+      api-key: ${LOCAL_AI_EMBEDDING_API_KEY:}
+      api-key-file: ${LOCAL_AI_EMBEDDING_API_KEY_FILE:}
+      revision: ${LOCAL_AI_EMBEDDING_REVISION:}
   ollama:
     base-url: ${LOCAL_AI_OLLAMA_URL:http://127.0.0.1:11434}
     model: ${LOCAL_AI_MODEL:qwen3:1.7b}

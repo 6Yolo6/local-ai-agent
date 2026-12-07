@@ -59,6 +59,14 @@ function Invoke-IndependentLocalStartup {
         'LOCAL_AI_EMBEDDING_MODEL','LOCAL_AI_GYING_BRIDGE_BASE_URL','LOCAL_AI_GYING_BRIDGE_TOKEN_FILE',
         'LOCAL_AI_GYING_STATE_FILE','LOCAL_AI_GYING_STATE_KEY_FILE'
     )
+    foreach ($role in @('CHAT', 'RESEARCH', 'EMBEDDING')) {
+        if ([Environment]::GetEnvironmentVariable('LOCAL_AI_' + $role + '_API_KEY', 'Process')) {
+            throw 'Managed startup requires a private API_KEY_FILE instead of an inline model API key.'
+        }
+    }
+    $environmentNames += @([Environment]::GetEnvironmentVariables('Process').Keys | Where-Object {
+        $_ -match '^LOCAL_AI_(CHAT|RESEARCH|EMBEDDING)_(PROVIDER|BASE_URL|MODEL|API_KEY_FILE|REVISION|STRUCTURED_MODE)$'
+    })
     $environment = [ordered]@{}
     foreach ($name in $environmentNames) {
         $value = [Environment]::GetEnvironmentVariable($name, 'Process')

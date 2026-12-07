@@ -15,7 +15,7 @@ export const useAgentStore = defineStore('agent', () => {
   const statusError = ref('')
   const loading = ref(false)
   const lastRefresh = ref(null)
-  const isOllamaOnline = computed(() => status.value.ollama === 'online')
+  const isOllamaOnline = computed(() => (status.value.modelStatus || status.value.ollama) === 'online')
   const isServerOnline = computed(() => status.value.server === 'running')
   const modelName = computed(() => status.value.model || status.value.ollamaModel || '等待模型信息')
 
@@ -29,7 +29,7 @@ export const useAgentStore = defineStore('agent', () => {
       statusError.value = ''
       lastRefresh.value = new Date()
     } catch (e) {
-      status.value = { ...status.value, server: 'unknown', ollama: 'unknown' }
+      status.value = { ...status.value, server: 'unknown', ollama: 'unknown', modelStatus: 'unknown' }
       statusError.value = e.message
     } finally {
       loading.value = false

@@ -63,7 +63,9 @@ public class AdminController {
         boolean ollamaAlive = ollamaService.isAlive();
         Map<String, Object> status = new LinkedHashMap<>();
         status.put("server", "running");
-        status.put("engine", "ollama");
+        status.put("engine", ollamaService.providerName());
+        status.put("researchModel", ollamaService.researchModelName());
+        status.put("modelStatus", ollamaAlive ? "online" : "offline");
         status.put("model", ollamaService.modelName());
         status.put("ollamaModel", ollamaService.modelName());
         status.put("ollama", ollamaAlive ? "online" : "offline");

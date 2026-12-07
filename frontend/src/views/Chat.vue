@@ -1,7 +1,7 @@
 <template>
   <div class="chat-layout">
     <div class="chat-topbar">
-      <div><span class="chat-title">本地查询助手</span><span class="model-label">Ollama · {{ store.modelName }}</span></div>
+      <div><span class="chat-title">只读查询助手</span><span class="model-label">{{ store.status.engine || 'ollama' }} · {{ store.modelName }}</span></div>
       <div class="chat-controls">
         <el-button size="small" :disabled="loading" @click="clearHistory">新对话</el-button>
       </div>

@@ -67,7 +67,7 @@ if([LocalAiIndependentProcess]::InJob()){throw 'Still inside a caller Job'}
 if($env:LOCAL_AI_MODEL -eq 'fail-fixture'){throw 'Synthetic startup failure'}
 $exe=Join-Path $env:SystemRoot 'System32/WindowsPowerShell/v1.0/powershell.exe'
 $child=Start-Process -FilePath $exe -ArgumentList @('-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',('"'+(Join-Path $root 'child.ps1')+'"')) -WindowStyle Hidden -PassThru
-$d=[ordered]@{services=$Services;build=[bool]$Build;pull=[bool]$PullModel;hosted=[bool]$ServiceHost;inJob=[LocalAiIndependentProcess]::InJob();environment=$env:LOCAL_AI_MODEL;childPid=$child.Id}
+$d=[ordered]@{services=$Services;build=[bool]$Build;pull=[bool]$PullModel;hosted=[bool]$ServiceHost;inJob=[LocalAiIndependentProcess]::InJob();environment=$env:LOCAL_AI_MODEL;provider=$env:LOCAL_AI_CHAT_PROVIDER;keyFile=$env:LOCAL_AI_CHAT_API_KEY_FILE;childPid=$child.Id}
 [IO.File]::WriteAllText((Join-Path $root 'fixture.json'),($d|ConvertTo-Json),[Text.UTF8Encoding]::new($false))
 '''
         (self.scripts / 'start-local.ps1').write_text(mock, encoding='utf-8')
@@ -116,7 +116,7 @@ $d=[ordered]@{services=$Services;build=[bool]$Build;pull=[bool]$PullModel;hosted
         ])
         path = self.root / 'caller.ps1'
         path.write_text(script, encoding='utf-8-sig')
-        env = dict(os.environ, LOCAL_AI_MODEL='inherited-fixture-value')
+        env = dict(os.environ, LOCAL_AI_MODEL='inherited-fixture-value', LOCAL_AI_CHAT_PROVIDER='OPENAI', LOCAL_AI_CHAT_API_KEY_FILE='C:/private/fixture.key')
         if fail:
             env['LOCAL_AI_MODEL'] = 'fail-fixture'
         self.parent = subprocess.Popen([str(PS), '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', str(path)], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -137,6 +137,8 @@ $d=[ordered]@{services=$Services;build=[bool]$Build;pull=[bool]$PullModel;hosted
         self.assertTrue(fixture['build'] and fixture['pull'] and fixture['hosted'])
         self.assertFalse(fixture['inJob'])
         self.assertEqual(fixture['environment'], 'inherited-fixture-value')
+        self.assertEqual(fixture['provider'], 'OPENAI')
+        self.assertEqual(fixture['keyFile'], 'C:/private/fixture.key')
         self.kernel.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
         self.kernel.OpenProcess.restype = wintypes.HANDLE
         self.child = self.kernel.OpenProcess(0x100000 | 0x1000, False, fixture['childPid'])

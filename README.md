@@ -1,5 +1,7 @@
 # Local AI Agent
 
+模型可按聊天、影视研究、向量分别选择本地 Ollama 或外部/本机 OpenAI 兼容 API，默认本地。配置与隐私边界见 [模型配置](docs/model-providers.md)。
+
 适合 4GB 显存电脑的本地只读查询助手：Vue 管理界面 → Spring Boot 工具循环 → Ollama / Qwen3 1.7B。支持连续对话、读取工作区源码、查询系统信息，查看真实模型与工具调用记录。
 
 2026-11-03 21:12（Asia/Shanghai）已上线GYING[角色、主题与历史实现](docs/gying-query-plan-v2.md)的Agent JAR055f1bdc…/代码15a2b8a8，旧7700正常停止，新PID38460独立受管运行；本机健康与加密检查点验证通过。配套Movie backend于21:47上线imagef2b7361b…/JAR1b8a09d5…；本机7个与公网7个入口分次通过，网站专项4轮机械通过，模型诊断满足2/未满足1/证据不足1、真人0。原15轮未整套重跑，第一阶段质量闭环仍未完成。影视研究保持独立指令4B，工作区聊天保持1.7B与只读边界；历史版本和本次证据见[运行记录](docs/local-setup.md)。

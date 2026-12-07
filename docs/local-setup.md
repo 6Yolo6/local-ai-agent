@@ -1,8 +1,16 @@
 # 本机环境与验收记录
 
-本文保留2026-10-16环境安装与2026-10-18初始验收基线，历史验证均按原日期解释。当前Agent部署基线更新于2026-11-03（Asia/Shanghai）；项目目录：D:/ai/local-ai-agent。
+本文保留2026-10-16环境安装与2026-10-18初始验收基线，历史验证均按原日期解释。当前Agent部署基线更新于2026-12-07（Asia/Shanghai）；项目目录：D:/ai/local-ai-agent。
 
-## 当前Agent部署基线（2026-11-03 21:12）
+## 当前Agent部署基线（2026-12-07 13:14:54）
+
+聊天、影视研究、向量新增独立 OLLAMA / OpenAI 兼容 API 配置，操作与隐私说明见[模型配置](model-providers.md)。现役不可变JAR为 `088f3da19c6998bc57ac852bd09247d712ab2ec18c6a700e404cc63be32cb2ae`，PID27620/instance74c4560c…独立受管ready；管理员验证身份、正常排空及启动日志通过。默认仍本地1.7B/指令4B/BGE-M3，未提供外部站点或密钥；原配置/key/token/index、Ollama/Router/Vue身份保持，未恢复旧加密state。
+
+217项Maven verify、Vue5项测试与生产构建、Python/PowerShell/Node相关脚本回归通过；真实本机readFile对话、多轮追问、Vue配置及代理通过。外部协议使用本机模拟API验证，未向真实外部模型站点发送证据，未重建索引或执行发布/转存；原质量评估与未决安全风险不因本次配置能力关闭。
+
+原JAR `1d1ad180…` 与上一候选 `fe3cefac…` 保留在 `.local/runtime/backend`；回退须核当前身份正常排空，恢复对应不可变JAR再独立启动，保留当前state/配置/索引。沿用既有备份，不新增迁移或备份计划。交付过程与回执在 `E:/gying-tools/releases/ai-model-providers-20261207/`。
+
+## 历史Agent部署基线（2026-11-03 21:12）
 
 Agent backend已上线代码 `15a2b8a8efffaad7aabe6595c43b99433f136f11`、JAR `055f1bdc4bc8d52b8e9c2330d8a3937085d6043f96323cc2461db16f71d75eda`，运行于对应hash不可变副本。旧PID7700/instancea9366577…正常匹配stopped回执；新PID38460、instance `7d5364c2-a479-4451-b632-68cbde0afffa` 于21:11:57启动，21:12部署完成。管理员受管身份/argv、自然空闲、三份新加密检查点及独立启动通过，startup回执hostPid34128、hostInJob=false。Agent部署时保持旧Movie d701…/JAR40aa…，先升级可接受旧context的新Agent，再部署Movie backend。
 

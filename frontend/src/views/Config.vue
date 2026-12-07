@@ -2,16 +2,18 @@
   <div class="page-wrap">
     <h1 class="page-title">本机配置</h1>
     <section class="config-block">
-      <h2>Ollama 轻量模型</h2>
-      <p>当前助手通过本机 Ollama 运行轻量模型，适合 4 GB 显存环境。Router 将查询统一交给助手处理。</p>
+      <h2>本地 / 外部 API 模型</h2>
+      <p>默认使用本机 Ollama，也支持 OpenAI 兼容 API（外部 HTTPS 或本机兼容服务）。聊天、影视研究和向量模型可分别配置，Router 仍统一交给助手处理。</p>
       <dl><dt>推理引擎</dt><dd>{{ store.status.engine || 'ollama' }}</dd>
         <dt>当前模型</dt><dd>{{ store.modelName }}</dd>
+        <dt>影视研究模型</dt><dd>{{ store.status.researchModel || '等待后端返回' }}</dd>
         <dt>工作区</dt><dd>{{ store.status.workspaceRoot || '等待后端返回' }}</dd>
         <dt>工作模式</dt><dd>{{ store.status.assistantMode || 'read-only' }}</dd></dl>
     </section>
     <section class="config-block">
       <h2>启动与验证</h2>
-      <p>在项目根目录运行 scripts/start-all.bat。模型、工作区和超时配置位于 backend/src/main/resources/application.yml。</p>
+      <p>在私有 .local/model-providers.json 配置 chat / research / embedding 的 provider、baseUrl、model 和 apiKeyFile，再仅重启受影响的 backend。provider 为 OLLAMA 或 OPENAI；密钥放在独立私有文件，页面不会显示密钥。</p>
+      <p>启用外部 API 后，对应问题和只读工具证据会发送到该站点。默认不启用外部调用；外部向量模型还须配置固定 revision 并另建索引，不能直接复用本地 BGE-M3 索引。</p>
       <pre>Ollama           http://127.0.0.1:11434
 后端健康检查      http://127.0.0.1:5000/api/health
 助手查询接口      POST /api/assistant

@@ -57,4 +57,21 @@ class SemanticIndexBuilder(unittest.TestCase):
                 self.assertEqual(request.call_count,1);sleep.assert_not_called()
     def test_binary_vectors_are_big_endian(self):self.assertEqual(struct.unpack('>2f',index.packed([1,.5])),(1,.5))
 
+    def test_external_model_origin_and_revision_are_canonical(self):
+        self.assertEqual(index.api_origin('https://API.example:443/'), 'https://api.example/v1')
+        self.assertEqual(index.api_origin('http://127.0.0.1:1234/proxy/v1/'), 'http://127.0.0.1:1234/proxy/v1')
+        for url in ['http://remote.example/v1', 'https://user@api.example/v1', 'https://api.example/v1?key=fixture', 'https://api.example/v1#fragment']:
+            with self.assertRaises(ValueError): index.api_origin(url)
+        with self.assertRaises(ValueError): index.api_digest('https://api.example', 'embed', '')
+        expected = index.hashlib.sha256(b'OPENAI\nhttps://api.example/v1\nembed\nrevision-one').hexdigest()
+        self.assertEqual(index.api_digest('https://api.example/', 'embed', 'revision-one'), expected)
+        self.assertNotEqual(index.api_digest('https://api.example/', 'embed', 'revision-two'), expected)
+
+    def test_external_embeddings_are_ordered_and_reject_duplicate_indices(self):
+        with patch.object(index, 'request', return_value={'data': [{'index': 1, 'embedding': [2]}, {'index': 0, 'embedding': [1]}]}):
+            self.assertEqual(index.api_embeddings('https://api.example/v1', 'embed', ['a', 'b'], {}), {'embeddings': [[1], [2]]})
+        for position in [0, -1, True, 2]:
+            with patch.object(index, 'request', return_value={'data': [{'index': 0, 'embedding': [1]}, {'index': position, 'embedding': [2]}]}):
+                with self.assertRaises(ValueError): index.api_embeddings('https://api.example/v1', 'embed', ['a', 'b'], {})
+
 if __name__=='__main__':unittest.main()

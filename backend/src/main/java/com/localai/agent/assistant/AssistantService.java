@@ -177,7 +177,8 @@ public class AssistantService {
                                 .put("externalLinksVerifiedNow", false);
                     }
                     record(trace, toolTrace);
-                    messages.addObject().put("role", "tool").put("tool_name", name).put("content", toolResult.toString());
+                    var toolMessage = messages.addObject().put("role", "tool").put("tool_name", name).put("content", toolResult.toString());
+                    if (call.path("id").isTextual()) toolMessage.put("tool_call_id", call.path("id").asText());
                 }
                 if (finalRound) return failure(result, trace, requestId, "TOOL_LIMIT", "模型未在限定轮次内完成回答；已停止工具调用，可查看调用记录", "limit");
             }

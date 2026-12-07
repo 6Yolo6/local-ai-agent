@@ -6,6 +6,7 @@
 - frontend：Vue 3、Vite、Element Plus，127.0.0.1:3000。
 - router-layer：Express，127.0.0.1:5002，兼容 /api/agent 并转发 /api/assistant。
 - 模型：Ollama / qwen3:1.7b、Q4_K_M、4096 上下文、think=false。默认不启动其他模型或 llama.cpp。
+- 可通过私有 `.local/model-providers.json` 分别配置聊天、影视研究与向量的 OLLAMA / OpenAI 兼容 API；默认仍本地，外部启用须明确配置且保留只读工具边界。操作说明见 `docs/model-providers.md`。
 - scripts：Windows 本机环境检测、后台启动、健康检查、实例/PID/启动时间校验与排空退出握手。
 - .local/environment.json：不进 Git 的本机软件、模型与缓存路径。
 

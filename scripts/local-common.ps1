@@ -37,6 +37,8 @@ $OllamaPort = Get-LocalOllamaPort $LocalConfig
 $OllamaUrl = "http://127.0.0.1:$OllamaPort"
 $env:OLLAMA_HOST = "127.0.0.1:$OllamaPort"
 $env:LOCAL_AI_OLLAMA_URL = $OllamaUrl
+. (Join-Path $PSScriptRoot 'model-providers-config.ps1')
+Set-ModelProviderEnvironment (Join-Path $LocalDir 'model-providers.json')
 $env:OLLAMA_MODELS = $LocalConfig.modelsDir
 $env:OLLAMA_CONTEXT_LENGTH = '4096'
 $env:OLLAMA_NUM_PARALLEL = '1'

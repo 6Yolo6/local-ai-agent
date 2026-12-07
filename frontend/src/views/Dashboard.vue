@@ -7,7 +7,7 @@
     <el-alert v-if="store.statusError" :title="'服务状态读取失败：' + store.statusError" type="error" :closable="false" />
     <section class="card-grid">
       <article class="stat-card">
-        <div class="stat-top"><span>Ollama</span><span :class="store.isOllamaOnline ? 'online' : 'offline'">{{ store.isOllamaOnline ? '在线' : '未就绪' }}</span></div>
+        <div class="stat-top"><span>模型服务 · {{ store.status.engine || 'ollama' }}</span><span :class="store.isOllamaOnline ? 'online' : 'offline'">{{ store.isOllamaOnline ? '在线' : '未就绪' }}</span></div>
         <div class="stat-value">{{ store.modelName }}</div><p>本机轻量推理 · 11434</p>
       </article>
       <article class="stat-card">

@@ -12,7 +12,7 @@
 
       <!-- 服务状态指示灯 -->
       <div class="status-bar">
-        <StatusDot label="Ollama"    :online="store.isOllamaOnline" />
+        <StatusDot label="模型服务"    :online="store.isOllamaOnline" />
         <StatusDot label="MCP"       :online="store.isServerOnline" />
       </div>
 
@@ -38,7 +38,7 @@
         </div>
         <div class="model-badge model-badge--secondary">
           <span class="model-dot" :class="store.isOllamaOnline ? 'dot-green' : 'dot-gray'" />
-          <span class="model-name">Ollama · 本机轻量模型</span>
+          <span class="model-name">{{ store.status.engine || 'ollama' }} · {{ store.modelName }}</span>
         </div>
       </div>
     </aside>
