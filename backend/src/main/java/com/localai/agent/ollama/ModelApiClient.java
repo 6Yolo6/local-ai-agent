@@ -20,10 +20,13 @@ import org.springframework.stereotype.Component;
 public class ModelApiClient {
     private volatile java.util.Map<String, ModelApiProperties.Profile> runtime = java.util.Map.of();
     private volatile long runtimeVersion;
+    private final java.util.Map<String, Long> unavailableUntil = new java.util.HashMap<>();
+    private final Set<String> responsesSites = new HashSet<>();
     private final ModelApiProperties properties;
     private final ObjectMapper mapper = new ObjectMapper();
     private final OkHttpClient http = new OkHttpClient.Builder().connectTimeout(5, TimeUnit.SECONDS)
-            .readTimeout(120, TimeUnit.SECONDS).followRedirects(false).followSslRedirects(false).build();
+            .readTimeout(120, TimeUnit.SECONDS).followRedirects(false).followSslRedirects(false)
+            .retryOnConnectionFailure(false).build();
 
     public ModelApiClient(ModelApiProperties properties) { this.properties = properties; }
 
@@ -45,6 +48,7 @@ public class ModelApiClient {
             profile.setApiKey(input.path("apiKey").asText());
             profile.setRevision(input.path("revision").asText());
             profile.setStructuredMode(input.path("structuredMode").asText());
+            profile.setApiFormat(input.path("apiFormat").asText("AUTO"));
             HttpUrl base = HttpUrl.parse(profile.getBaseUrl());
             if (!Set.of("OLLAMA", "OPENAI").contains(profile.getProvider()) || base == null
                     || !base.username().isEmpty() || !base.password().isEmpty() || base.query() != null || base.fragment() != null
@@ -52,13 +56,42 @@ public class ModelApiClient {
                     || "OLLAMA".equals(profile.getProvider()) && !Set.of("127.0.0.1", "localhost", "::1").contains(base.host())
                     || !profile.getModel().matches("[A-Za-z0-9][A-Za-z0-9_.:/-]{0,99}")
                     || !Set.of("JSON_SCHEMA", "JSON_OBJECT").contains(profile.getStructuredMode())
+                    || !Set.of("AUTO", "CHAT_COMPLETIONS", "RESPONSES").contains(profile.getApiFormat())
                     || profile.getApiKey().length() > 4096 || profile.getApiKey().chars().anyMatch(character -> character < 33 || character > 126)
                     || "embedding".equals(role) && "OPENAI".equals(profile.getProvider()) && profile.getRevision().isBlank())
                 throw error("MODEL_CONFIG_INVALID", "模型配置同步校验失败");
             profiles.put(role, profile);
+            JsonNode sites = input.path("fallbacks");
+            if (!sites.isMissingNode()) {
+                if (!sites.isArray() || sites.size() > 3 || "embedding".equals(role) && !sites.isEmpty())
+                    throw error("MODEL_CONFIG_INVALID", "向量模型不允许跨站点切换；最多配置三个备用站点");
+                var fallbacks = new java.util.ArrayList<ModelApiProperties.Fallback>();
+                var ids = new HashSet<String>();
+                var addresses = new HashSet<String>();
+                addresses.add(profile.getBaseUrl().replaceAll("/+$", ""));
+                for (var site : sites) {
+                    var fallback = new ModelApiProperties.Fallback();
+                    fallback.setId(site.path("id").asText()); fallback.setLabel(site.path("label").asText());
+                    fallback.setBaseUrl(site.path("baseUrl").asText()); fallback.setApiKey(site.path("apiKey").asText());
+                    fallback.setEnabled(site.path("enabled").asBoolean());
+                    fallback.setApiFormat(site.path("apiFormat").asText("AUTO"));
+                    if (!fallback.getId().matches("[A-Za-z0-9_-]{1,64}") || !ids.add(fallback.getId())
+                            || !site.path("enabled").isBoolean() || !site.path("baseUrl").isTextual()
+                            || !Set.of("AUTO", "CHAT_COMPLETIONS", "RESPONSES").contains(fallback.getApiFormat())
+                            || !addresses.add(fallback.getBaseUrl().replaceAll("/+$", "")))
+                        throw error("MODEL_CONFIG_INVALID", "备用站点配置无效");
+                    var candidate = new ModelApiProperties.Profile();
+                    candidate.setBaseUrl(fallback.getBaseUrl()); candidate.setApiKey(fallback.getApiKey());
+                    endpoint(candidate, ""); key(candidate);
+                    fallbacks.add(fallback);
+                }
+                profile.setFallbacks(java.util.List.copyOf(fallbacks));
+            }
         }
         runtime = java.util.Map.copyOf(profiles);
         runtimeVersion = version;
+        unavailableUntil.clear();
+        responsesSites.clear();
     }
 
     private ModelApiProperties.Profile configured(String role) {
@@ -102,7 +135,11 @@ public class ModelApiClient {
     }
 
     private HttpUrl endpoint(String role, String route) throws IOException {
-        HttpUrl base = HttpUrl.parse(profile(role).getBaseUrl());
+        return endpoint(profile(role), route);
+    }
+
+    private HttpUrl endpoint(ModelApiProperties.Profile profile, String route) throws IOException {
+        HttpUrl base = HttpUrl.parse(profile.getBaseUrl());
         if (base == null || !base.username().isEmpty() || !base.password().isEmpty()
                 || base.query() != null || base.fragment() != null
                 || !base.isHttps() && !Set.of("127.0.0.1", "localhost", "::1").contains(base.host())) {
@@ -114,7 +151,10 @@ public class ModelApiClient {
     }
 
     private String key(String role) throws IOException {
-        var config = profile(role);
+        return key(profile(role));
+    }
+
+    private String key(ModelApiProperties.Profile config) throws IOException {
         String value = config.getApiKey();
         if (!config.getApiKeyFile().isBlank()) {
             Path file = Path.of(config.getApiKeyFile());
@@ -254,24 +294,93 @@ public class ModelApiClient {
 
     private JsonNode exchange(String role, String route, JsonNode body, long remainingMillis) throws IOException {
         if (remainingMillis <= 0) throw error("TIMEOUT", "模型执行超时");
-        var request = new Request.Builder().url(endpoint(role, route));
-        String key = key(role);
+        var primary = profile(role);
+        if (primary.getFallbacks().size() > 3 || "embedding".equals(role) && !primary.getFallbacks().isEmpty())
+            throw error("MODEL_CONFIG_INVALID", "向量模型不允许跨站点切换；最多配置三个备用站点");
+        var sites = new java.util.ArrayList<ModelApiProperties.Profile>();
+        sites.add(primary);
+        for (var fallback : primary.getFallbacks()) {
+            if (!fallback.isEnabled()) continue;
+            var candidate = new ModelApiProperties.Profile();
+            candidate.setBaseUrl(fallback.getBaseUrl()); candidate.setApiKey(fallback.getApiKey());
+            candidate.setApiFormat(fallback.getApiFormat());
+            sites.add(candidate);
+        }
+        for (var site : sites) { endpoint(site, route); key(site); }
+        long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(Math.min(120000, remainingMillis));
+        for (int index = 0; index < sites.size(); index++) {
+            var site = sites.get(index);
+            String identity = role + "\n" + site.getBaseUrl() + "\n" + primary.getModel() + "\n" + key(site).hashCode();
+            if (sites.size() > 1 && unavailableUntil.getOrDefault(identity, 0L) > System.nanoTime()) continue;
+            long remaining = TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime());
+            if (remaining <= 0) throw error("TIMEOUT", "模型执行超时");
+            long budget = sites.size() == 1 ? remaining : Math.min(30000, Math.max(1, remaining / (sites.size() - index)));
+            try {
+                JsonNode response = exchangeSite(site, route, body, budget);
+                unavailableUntil.remove(identity);
+                return response;
+            } catch (RetryableFailure unavailable) {
+                unavailableUntil.entrySet().removeIf(entry -> entry.getValue() < System.nanoTime());
+                unavailableUntil.put(identity, System.nanoTime() + TimeUnit.SECONDS.toNanos(30));
+                if (sites.size() == 1) throw unavailable.failure;
+            }
+        }
+        throw error("MODEL_UNAVAILABLE", "所有模型站点暂不可用，请稍后重试");
+    }
+
+    private JsonNode exchangeSite(ModelApiProperties.Profile site, String route, JsonNode body,
+            long remainingMillis) throws IOException {
+        if (remainingMillis <= 0) throw error("TIMEOUT", "模型执行超时");
+        long started = System.nanoTime();
+        String identity = site.getBaseUrl() + "\n" + (body == null ? "" : body.path("model").asText());
+        boolean responses = "/chat/completions".equals(route) && ("RESPONSES".equals(site.getApiFormat())
+                || "AUTO".equals(site.getApiFormat()) && responsesSites.contains(identity));
+        var request = new Request.Builder().url(endpoint(site, responses ? "/responses" : route));
+        String key = key(site);
         if (!key.isBlank()) request.header("Authorization", "Bearer " + key);
         if (body == null) request.get();
-        else request.post(RequestBody.create(body.toString(), MediaType.get("application/json; charset=utf-8")));
+        else request.post(RequestBody.create((responses ? ResponsesProtocol.request(body) : body).toString(), MediaType.get("application/json; charset=utf-8")));
         var call = http.newCall(request.build());
         call.timeout().timeout(Math.min(120000, remainingMillis), TimeUnit.MILLISECONDS);
         try (var response = call.execute()) {
-            if (!response.isSuccessful()) throw error("MODEL_HTTP_ERROR", "模型 API 返回 HTTP " + response.code());
+            if (!response.isSuccessful()) {
+                if (response.code() == 400 && !responses && "/chat/completions".equals(route) && "AUTO".equals(site.getApiFormat())
+                        && response.body() != null) {
+                    byte[] diagnostic = response.body().byteStream().readNBytes(32769);
+                    JsonNode hint = null;
+                    if (diagnostic.length > 0 && diagnostic.length <= 32768) {
+                        try { hint = parse(diagnostic); } catch (IOException invalidHint) { }
+                    }
+                    if (hint != null && ResponsesProtocol.required(hint)) {
+                        if (responsesSites.size() >= 64) responsesSites.clear();
+                        responsesSites.add(identity);
+                        response.close();
+                        return exchangeSite(site, route, body, remainingMillis - TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started));
+                    }
+                }
+                var failure = error("MODEL_HTTP_ERROR", "模型 API 返回 HTTP " + response.code());
+                if (response.code() == 408 || response.code() == 429 || response.code() >= 500 && response.code() <= 599)
+                    throw new RetryableFailure(failure);
+                throw failure;
+            }
             if (response.body() == null) throw error("MODEL_RESPONSE_INVALID", "模型 API 返回空响应");
             byte[] bytes = response.body().byteStream().readNBytes(1024 * 1024 + 1);
             if (bytes.length > 1024 * 1024) throw error("MODEL_RESPONSE_INVALID", "模型 API 响应过大");
             JsonNode parsed = parse(bytes);
             if (!parsed.isObject() || parsed.has("error")) throw error("MODEL_RESPONSE_INVALID", "模型 API 响应无效");
-            return parsed;
-        } catch (java.io.InterruptedIOException timeout) { throw error("TIMEOUT", "模型 API 调用超时"); }
+            return responses ? ResponsesProtocol.response(parsed) : parsed;
+        } catch (RetryableFailure retryable) { throw retryable; }
+        catch (java.io.InterruptedIOException timeout) {
+            if (Thread.currentThread().isInterrupted()) throw error("TIMEOUT", "模型调用已取消");
+            throw new RetryableFailure(error("TIMEOUT", "模型 API 调用超时"));
+        }
         catch (OllamaService.OllamaException known) { throw known; }
-        catch (IOException unavailable) { throw error("MODEL_UNAVAILABLE", "模型 API 不可用，请检查站点、密钥及模型配置"); }
+        catch (IOException unavailable) { throw new RetryableFailure(error("MODEL_UNAVAILABLE", "模型 API 不可用，请检查站点、密钥及模型配置")); }
+    }
+
+    private static final class RetryableFailure extends IOException {
+        private final OllamaService.OllamaException failure;
+        private RetryableFailure(OllamaService.OllamaException failure) { this.failure = failure; }
     }
 
     private JsonNode parse(byte[] bytes) throws IOException {

@@ -23,5 +23,18 @@ public class ModelApiProperties {
         private String apiKeyFile = "";
         private String revision = "";
         private String structuredMode = "JSON_SCHEMA";
+        private String apiFormat = "AUTO";
+        private java.util.List<Fallback> fallbacks = java.util.List.of();
+    }
+
+    @Data
+    public static class Fallback {
+        private String id = "";
+        private String label = "";
+        private String baseUrl = "";
+        private boolean enabled = true;
+        private String apiFormat = "AUTO";
+        @lombok.ToString.Exclude
+        private String apiKey = "";
     }
 }
