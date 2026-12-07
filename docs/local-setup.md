@@ -2,13 +2,13 @@
 
 本文保留2026-10-16环境安装与2026-10-18初始验收基线，历史验证均按原日期解释。当前Agent部署基线更新于2026-12-07（Asia/Shanghai）；项目目录：D:/ai/local-ai-agent。
 
-## 当前Agent部署基线（2026-12-07 18:16:34）
+## 当前Agent部署基线（2026-12-07 19:10:23）
 
-聊天和研究在Movie管理页支持主站及三个独立密钥备用站点、有界冷却切换、Chat Completions/Responses，见[模型配置](model-providers.md)。现役不可变JAR为 `7632bf8a44d849982025432965d91822c95bc1c923db8ce15f5672db08e08675`，PID10200/instance9049d9d7…独立受管ready；管理员身份、正常排空及启动日志通过。保留用户GPT6.1-sol聊天/研究配置，版本10已同步；向量仍本地BGE-M3。原配置/key/token/index、Ollama/Router/Vue身份保持，未恢复旧加密state。
+聊天和研究在Movie管理页支持主站及三个独立密钥、独立模型名的备用站点；备用模型名留空沿用主站，有界冷却切换、Chat Completions/Responses保持，模型客户端显式发送项目标识，见[模型配置](model-providers.md)。现役不可变JAR为 `66a5a2f707decace97675bb888031e7045a23b5d5b3254c23b130de23b9608a3`，PID2116/instance6c9a5b4e…独立受管ready；管理员身份、正常排空及启动日志通过。保留用户GPT6.1-sol聊天/研究配置，各有一个备用，版本15已同步；向量仍本地BGE-M3。原配置/key/token/index、Ollama/Router/Vue身份保持，未恢复旧加密state。
 
-累计235项Maven检查通过（复用未变检查，最终36项API回归）；模型协议/备用切换/密钥隔离/工具ID通过本机模拟验证，实际入口、配置版本10确认和启动日志通过。用户授权外部能力重试及无结构化格式的最简Responses请求仍HTTP403，真实助手返回MODEL_HTTP_ERROR，与用户成功测试入口的差异待核，不能宣称模型更强或本次真实对话成功。未重建索引、发布或转存；原质量评估及安全未决保持。
+238项Maven verify及最终39项协议/同步回归通过；独立备用模型、继承/持久化/密钥隔离与客户端标识通过，实际入口、版本15确认和启动日志通过。主站流式探针仍403；chatflow备用项目标识时算术200、正确且约2.95秒，默认Python标识403。同题8个合成夹具备用GPT8项严格匹配、复用旧4B基线5项，中位4.69秒/2.89秒，不能据此推断全生产质量或更快。未改主备配置、重建索引、发布或转存；原质量评估及安全未决保持。
 
-上一JAR `a7847f54…` 与历史包保留在 `.local/runtime/backend`；回退须核当前身份正常排空，恢复对应不可变JAR再独立启动，保留当前state/配置/索引。旧包只使用原主站，不支持备用及Responses。沿用既有备份，不新增迁移或备份计划。交付回执在 `E:/gying-tools/releases/model-multi-source-20261207/`，历史同步交付仍从Git和 `E:/gying-tools/releases/shared-ai-models-20261207/` 追溯。
+上一JAR `2bfef7f3…` 与历史包保留在 `.local/runtime/backend`；回退须核当前身份正常排空，恢复对应不可变JAR再独立启动，保留当前state/配置/索引。上一版支持独立备用模型名但没有项目客户端标识，部分上游可能拒绝默认标识。沿用既有备份，不新增迁移或备份计划。最终回执在 `E:/gying-tools/releases/model-route-names-20261207/client/`，独立模型名阶段及冻结探针/题集结果在父目录；历史多源交付从Git和 `E:/gying-tools/releases/model-multi-source-20261207/` 追溯。
 
 ## 历史Agent部署基线（2026-11-03 21:12）
 

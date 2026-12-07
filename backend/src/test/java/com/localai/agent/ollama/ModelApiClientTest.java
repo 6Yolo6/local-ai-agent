@@ -3,6 +3,7 @@ package com.localai.agent.ollama;
 import static org.assertj.core.api.Assertions.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
@@ -211,6 +212,7 @@ class ModelApiClientTest {
             exchange.sendResponseHeaders(status, -1); exchange.close();
         });
         backup.createContext("/v1/chat/completions", exchange -> {
+            assertThat(exchange.getRequestHeaders().getFirst("User-Agent")).isEqualTo("GYing-Movie/1.0");
             backupKey.set(exchange.getRequestHeaders().getFirst("Authorization"));
             backupModel.set(mapper.readTree(exchange.getRequestBody()).path("model").asText());
             byte[] bytes = "{\"choices\":[{\"finish_reason\":\"stop\",\"message\":{\"role\":\"assistant\",\"content\":\"backup-ok\"}}]}".getBytes(StandardCharsets.UTF_8);
@@ -240,6 +242,58 @@ class ModelApiClientTest {
         fallback.setBaseUrl("http://127.0.0.1:1/v1"); properties.getChat().setFallbacks(List.of(fallback));
         assertThatThrownBy(() -> client.chat("chat", "fallback", mapper.createArrayNode(), null, null, 256, 1000))
                 .hasMessageContaining(String.valueOf(status));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"CHAT_COMPLETIONS", "RESPONSES"})
+    void independentBackupModelsReachChatAndResearchWithoutChangingPrimary(String format) throws Exception {
+        server.createContext("/proxy/v1/chat/completions", exchange -> {
+            exchange.sendResponseHeaders(503, -1); exchange.close();
+        });
+        var backup = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        var wire = new AtomicReference<JsonNode>();
+        backup.createContext("/v1/" + ("RESPONSES".equals(format) ? "responses" : "chat/completions"), exchange -> {
+            wire.set(mapper.readTree(exchange.getRequestBody()));
+            var response = mapper.createObjectNode();
+            if ("RESPONSES".equals(format)) response.put("status", "completed").putArray("output").addObject()
+                    .put("type", "message").put("role", "assistant").putArray("content").addObject()
+                    .put("type", "output_text").put("text", "{}");
+            else response.putArray("choices").addObject().put("finish_reason", "stop").putObject("message")
+                    .put("role", "assistant").put("content", "{}");
+            byte[] bytes = response.toString().getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, bytes.length); exchange.getResponseBody().write(bytes); exchange.close();
+        });
+        var fallback = new ModelApiProperties.Fallback();
+        fallback.setBaseUrl("http://127.0.0.1:" + backup.getAddress().getPort() + "/v1");
+        fallback.setModel("vendor/backup-model"); fallback.setApiFormat(format);
+        properties.getChat().setFallbacks(List.of(fallback));
+        properties.getResearch().setProvider("OPENAI"); properties.getResearch().setBaseUrl(properties.getChat().getBaseUrl());
+        properties.getResearch().setModel("research-primary"); properties.getResearch().setFallbacks(List.of(fallback));
+        server.start(); backup.start();
+        try {
+            for (String role : List.of("chat", "research")) {
+                assertThat(client.chat(role, "fallback", mapper.createArrayNode(), null, mapper.createObjectNode().put("type", "object"), 256, 3000)
+                        .path("content").asText()).isEqualTo("{}");
+                assertThat(wire.get().path("model").asText()).isEqualTo("vendor/backup-model");
+                assertThat(wire.get().has("response_format") || wire.get().has("text")).isTrue();
+            }
+            assertThat(properties.getChat().getModel()).isEqualTo("test-model");
+            assertThat(properties.getResearch().getModel()).isEqualTo("research-primary");
+        } finally { backup.stop(0); }
+    }
+
+    @Test void invalidSynchronizedBackupModelIsRejectedAtomically() throws Exception {
+        var document = mapper.createObjectNode().put("version", 1);
+        var chat = document.putObject("profiles").putObject("chat").put("provider", "OPENAI")
+                .put("baseUrl", properties.getChat().getBaseUrl()).put("model", "test-model").put("structuredMode", "JSON_SCHEMA");
+        var backup = chat.putArray("fallbacks").addObject().put("id", "backup").put("label", "备用").put("enabled", true)
+                .put("baseUrl", "https://backup.example/v1").put("model", "backup-model");
+        client.applySettings(document);
+        assertThat(client.profile("chat").getFallbacks().get(0).getModel()).isEqualTo("backup-model");
+        document.put("version", 2); backup.put("model", "invalid model");
+        assertThatThrownBy(() -> client.applySettings(document)).hasMessageContaining("备用站点");
+        assertThat(client.runtimeVersion()).isEqualTo(1);
+        assertThat(client.profile("chat").getFallbacks().get(0).getModel()).isEqualTo("backup-model");
     }
 
     @Test void invalidSuccessfulResponseDoesNotSwitchSites() throws Exception {

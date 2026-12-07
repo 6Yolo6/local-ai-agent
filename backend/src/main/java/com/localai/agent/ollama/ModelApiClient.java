@@ -73,10 +73,13 @@ public class ModelApiClient {
                     var fallback = new ModelApiProperties.Fallback();
                     fallback.setId(site.path("id").asText()); fallback.setLabel(site.path("label").asText());
                     fallback.setBaseUrl(site.path("baseUrl").asText()); fallback.setApiKey(site.path("apiKey").asText());
+                    fallback.setModel(site.path("model").asText("").trim());
                     fallback.setEnabled(site.path("enabled").asBoolean());
                     fallback.setApiFormat(site.path("apiFormat").asText("AUTO"));
                     if (!fallback.getId().matches("[A-Za-z0-9_-]{1,64}") || !ids.add(fallback.getId())
                             || !site.path("enabled").isBoolean() || !site.path("baseUrl").isTextual()
+                            || site.has("model") && !site.path("model").isTextual()
+                            || !fallback.getModel().isEmpty() && !fallback.getModel().matches("[A-Za-z0-9][A-Za-z0-9_.:/-]{0,99}")
                             || !Set.of("AUTO", "CHAT_COMPLETIONS", "RESPONSES").contains(fallback.getApiFormat())
                             || !addresses.add(fallback.getBaseUrl().replaceAll("/+$", "")))
                         throw error("MODEL_CONFIG_INVALID", "备用站点配置无效");
@@ -303,20 +306,27 @@ public class ModelApiClient {
             if (!fallback.isEnabled()) continue;
             var candidate = new ModelApiProperties.Profile();
             candidate.setBaseUrl(fallback.getBaseUrl()); candidate.setApiKey(fallback.getApiKey());
+            candidate.setModel(fallback.getModel().trim());
             candidate.setApiFormat(fallback.getApiFormat());
             sites.add(candidate);
         }
-        for (var site : sites) { endpoint(site, route); key(site); }
+        for (var site : sites) {
+            endpoint(site, route); key(site);
+            if (!site.getModel().isBlank() && !site.getModel().matches("[A-Za-z0-9][A-Za-z0-9_.:/-]{0,159}"))
+                throw error("MODEL_CONFIG_INVALID", "备用模型名称无效");
+        }
         long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(Math.min(120000, remainingMillis));
         for (int index = 0; index < sites.size(); index++) {
             var site = sites.get(index);
-            String identity = role + "\n" + site.getBaseUrl() + "\n" + primary.getModel() + "\n" + key(site).hashCode();
+            JsonNode siteBody = body == null ? null : body.deepCopy();
+            if (index > 0 && siteBody != null && !site.getModel().isBlank()) ((ObjectNode) siteBody).put("model", site.getModel());
+            String identity = role + "\n" + site.getBaseUrl() + "\n" + (siteBody == null ? "" : siteBody.path("model").asText()) + "\n" + key(site).hashCode();
             if (sites.size() > 1 && unavailableUntil.getOrDefault(identity, 0L) > System.nanoTime()) continue;
             long remaining = TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime());
             if (remaining <= 0) throw error("TIMEOUT", "模型执行超时");
             long budget = sites.size() == 1 ? remaining : Math.min(30000, Math.max(1, remaining / (sites.size() - index)));
             try {
-                JsonNode response = exchangeSite(site, route, body, budget);
+                JsonNode response = exchangeSite(site, route, siteBody, budget);
                 unavailableUntil.remove(identity);
                 return response;
             } catch (RetryableFailure unavailable) {
@@ -335,7 +345,8 @@ public class ModelApiClient {
         String identity = site.getBaseUrl() + "\n" + (body == null ? "" : body.path("model").asText());
         boolean responses = "/chat/completions".equals(route) && ("RESPONSES".equals(site.getApiFormat())
                 || "AUTO".equals(site.getApiFormat()) && responsesSites.contains(identity));
-        var request = new Request.Builder().url(endpoint(site, responses ? "/responses" : route));
+        var request = new Request.Builder().url(endpoint(site, responses ? "/responses" : route))
+                .header("User-Agent", "GYing-Movie/1.0");
         String key = key(site);
         if (!key.isBlank()) request.header("Authorization", "Bearer " + key);
         if (body == null) request.get();
