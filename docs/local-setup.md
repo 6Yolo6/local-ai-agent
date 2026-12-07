@@ -2,13 +2,13 @@
 
 本文保留2026-10-16环境安装与2026-10-18初始验收基线，历史验证均按原日期解释。当前Agent部署基线更新于2026-12-07（Asia/Shanghai）；项目目录：D:/ai/local-ai-agent。
 
-## 当前Agent部署基线（2026-12-07 13:14:54）
+## 当前Agent部署基线（2026-12-07 17:24:09）
 
-聊天、影视研究、向量新增独立 OLLAMA / OpenAI 兼容 API 配置，操作与隐私说明见[模型配置](model-providers.md)。现役不可变JAR为 `088f3da19c6998bc57ac852bd09247d712ab2ec18c6a700e404cc63be32cb2ae`，PID27620/instance74c4560c…独立受管ready；管理员验证身份、正常排空及启动日志通过。默认仍本地1.7B/指令4B/BGE-M3，未提供外部站点或密钥；原配置/key/token/index、Ollama/Router/Vue身份保持，未恢复旧加密state。
+聊天、影视研究、向量可在Movie管理页独立配置 OLLAMA / OpenAI 兼容 API，操作与隐私说明见[模型配置](model-providers.md)。现役不可变JAR为 `a7847f54d145d4da2f7962c1d37ab687e4d005fded83f268e2f8d1cca64a2976`，PID13704/instance732e0497…独立受管ready；管理员验证身份、正常排空及启动日志通过。配置版本2已确认同步，默认仍本地1.7B/指令4B/BGE-M3；未提供外部站点或密钥，原配置/key/token/index、Ollama/Router/Vue身份保持，未恢复旧加密state。
 
-217项Maven verify、Vue5项测试与生产构建、Python/PowerShell/Node相关脚本回归通过；真实本机readFile对话、多轮追问、Vue配置及代理通过。外部协议使用本机模拟API验证，未向真实外部模型站点发送证据，未重建索引或执行发布/转存；原质量评估与未决安全风险不因本次配置能力关闭。
+221项Maven verify、Vue5项测试与生产构建通过，复用未变脚本检查；真实本机readFile对话、多轮追问、配置读写/版本确认及Vue入口通过。外部协议使用本机模拟API验证，未向真实外部模型站点发送证据，未重建索引或执行发布/转存；原质量评估与未决安全风险不因本次配置能力关闭。
 
-原JAR `1d1ad180…` 与上一候选 `fe3cefac…` 保留在 `.local/runtime/backend`；回退须核当前身份正常排空，恢复对应不可变JAR再独立启动，保留当前state/配置/索引。沿用既有备份，不新增迁移或备份计划。交付过程与回执在 `E:/gying-tools/releases/ai-model-providers-20261207/`。
+上一JAR `088f3da1…` 与历史包保留在 `.local/runtime/backend`；回退须核当前身份正常排空，恢复对应不可变JAR再独立启动，保留当前state/配置/索引。旧包不支持网页助手同步，回退后网页不可显示已应用。沿用既有备份，不新增迁移或备份计划。交付回执在 `E:/gying-tools/releases/shared-ai-models-20261207/`，早期协议配置交付仍从Git历史和 `E:/gying-tools/releases/ai-model-providers-20261207/` 追溯。
 
 ## 历史Agent部署基线（2026-11-03 21:12）
 
