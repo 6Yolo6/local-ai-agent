@@ -131,6 +131,44 @@ class ModelApiClientTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"CHAT_COMPLETIONS", "RESPONSES"})
+    void acceptsNullErrorInSuccessfulChatAndStructuredResearch(String format) throws Exception {
+        properties.getChat().setApiFormat(format);
+        properties.getResearch().setProvider("OPENAI");
+        properties.getResearch().setBaseUrl(properties.getChat().getBaseUrl());
+        properties.getResearch().setApiFormat(format);
+        var envelope = mapper.createObjectNode().putNull("error");
+        if ("RESPONSES".equals(format)) envelope.put("status", "completed").putArray("output").addObject()
+                .put("type", "message").put("role", "assistant").putArray("content").addObject()
+                .put("type", "output_text").put("text", "{\"answer\":323}");
+        else envelope.putArray("choices").addObject().put("finish_reason", "stop").putObject("message")
+                .put("role", "assistant").put("content", "{\"answer\":323}");
+        response("RESPONSES".equals(format) ? "/responses" : "/chat/completions", envelope.toString());
+        for (String role : List.of("chat", "research")) {
+            var schema = "research".equals(role) ? mapper.createObjectNode().put("type", "object") : null;
+            assertThat(client.chat(role, "fallback", mapper.createArrayNode(), null, schema, 256, 3000)
+                    .path("content").asText()).isEqualTo("{\"answer\":323}");
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{}", "false", "\"private-provider-body test-key\""})
+    void rejectsNonNullErrorsEvenWithValidResponsesAndDoesNotExposeThem(String errorJson) throws Exception {
+        properties.getChat().setApiFormat("RESPONSES");
+        var envelope = mapper.createObjectNode().put("status", "completed");
+        envelope.set("error", mapper.readTree(errorJson));
+        envelope.putArray("output").addObject().put("type", "message").put("role", "assistant")
+                .putArray("content").addObject().put("type", "output_text").put("text", "ok");
+        response("/responses", envelope.toString());
+        var fallback = new ModelApiProperties.Fallback();
+        fallback.setBaseUrl("http://127.0.0.1:1/v1");
+        properties.getChat().setFallbacks(List.of(fallback));
+        assertThatThrownBy(() -> client.chat("chat", "fallback", mapper.createArrayNode(), null, null, 256, 3000))
+                .isInstanceOf(OllamaService.OllamaException.class).hasMessageContaining("响应无效")
+                .hasMessageNotContaining("private-provider-body").hasMessageNotContaining("test-key");
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"[]", "{\"path\":\".\",\"path\":\"private\"}", "{} {}", "not-json"})
     void refusesMalformedToolArguments(String arguments) throws Exception {
         var envelope = mapper.createObjectNode();
@@ -181,7 +219,7 @@ class ModelApiClientTest {
         String first = client.digest("embed-model");
         properties.getEmbedding().setRevision("version-two");
         assertThat(client.digest("embed-model")).isNotEqualTo(first);
-        var response = mapper.createObjectNode();
+        var response = mapper.createObjectNode().putNull("error");
         var data = response.putArray("data");
         for (int index : List.of(1, 0)) {
             var vector = data.addObject().put("index", index).putArray("embedding");
@@ -346,7 +384,7 @@ class ModelApiClientTest {
         server.createContext("/proxy/v1/responses", exchange -> {
             int round = responsesCalls.incrementAndGet();
             wire.set((ObjectNode) mapper.readTree(exchange.getRequestBody()));
-            var response = mapper.createObjectNode().put("status", "completed");
+            var response = mapper.createObjectNode().put("status", "completed").putNull("error");
             if (round == 1) response.putArray("output").addObject().put("type", "function_call").put("call_id", "call_one")
                     .put("name", "listFiles").put("arguments", "{\"path\":\".\"}");
             else response.putArray("output").addObject().put("type", "message").put("role", "assistant")

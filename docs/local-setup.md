@@ -2,13 +2,13 @@
 
 本文保留2026-10-16环境安装与2026-10-18初始验收基线，历史验证均按原日期解释。当前Agent部署基线更新于2026-12-07（Asia/Shanghai）；项目目录：D:/ai/local-ai-agent。
 
-## 当前Agent部署基线（2026-12-07 19:10:23）
+## 当前Agent部署基线（2026-12-07 19:36:02）
 
-聊天和研究在Movie管理页支持主站及三个独立密钥、独立模型名的备用站点；备用模型名留空沿用主站，有界冷却切换、Chat Completions/Responses保持，模型客户端显式发送项目标识，见[模型配置](model-providers.md)。现役不可变JAR为 `66a5a2f707decace97675bb888031e7045a23b5d5b3254c23b130de23b9608a3`，PID2116/instance6c9a5b4e…独立受管ready；管理员身份、正常排空及启动日志通过。随后按用户授权将chatflow升为主站，星驰保留备用并显式设置原模型名，均为GPT6.1-sol/Responses；版本18已同步，向量仍本地BGE-M3。保留各站独立密钥及原参数，未重启服务、恢复旧加密state或重建索引。
+聊天和研究在Movie管理页支持主站及三个独立密钥、独立模型名的备用站点；备用模型名留空沿用主站，有界冷却切换、Chat Completions/Responses保持，模型客户端显式发送项目标识，见[模型配置](model-providers.md)。现役不可变JAR为 `0ecca4de61ed89ded83274a3d0749991b6229030b1368ac963c60b14e089d07b`，PID8884/instancee67a2671…独立受管ready；管理员身份、正常排空及启动日志通过。chatflow主站、星驰备用及独立原模型名保持，均为GPT6.1-sol/Responses；版本18已同步，向量仍本地BGE-M3。各站独立密钥及原参数、配置/索引hash和其他服务保持，未恢复旧加密state或重建索引。
 
-238项Maven verify及最终39项协议/同步回归通过；独立备用模型、继承/持久化/密钥隔离与客户端标识通过，发布时实际入口、版本15确认和启动日志通过。原星驰主站流式探针仍403；当时chatflow备用项目标识时算术200、正确且约2.95秒，默认Python标识403。同题8个合成夹具备用GPT8项严格匹配、复用旧4B基线5项，中位4.69秒/2.89秒，不能据此推断全生产质量或更快。后续交换验证：新主站含工具定义的Responses为200/completed、算术正确，索引hash保持；但真实Agent仍业务500/MODEL_RESPONSE_INVALID，客户端将成功响应`error:null`误判为错误，修复解析待授权。未发布或转存；原质量评估及安全未决保持。
+243项Maven verify通过；修复客户端误判成功响应`error:null`，覆盖Chat Completions/Responses、聊天/结构化研究、工具结果及向量响应，非null错误仍拒绝且不泄露上游正文。实际Vue入口17×19、只读readFile及简短历史追问均业务200/completed，版本18确认和启动日志通过；较长追问仍上游403（31–34秒），原30秒单站预算未改，不能据此宣称复杂追问稳定。先前8个合成夹具外部GPT8项/旧4B5项、中位4.69秒/2.89秒的冻结小样本保持，非完整生产或真人评估。未发布或转存；原质量评估及安全未决保持。
 
-上一JAR `2bfef7f3…` 与历史包保留在 `.local/runtime/backend`；回退须核当前身份正常排空，恢复对应不可变JAR再独立启动，保留当前state/配置/索引。上一版支持独立备用模型名但没有项目客户端标识，部分上游可能拒绝默认标识。沿用既有备份，不新增迁移或备份计划。最终回执在 `E:/gying-tools/releases/model-route-names-20261207/client/`，独立模型名阶段及冻结探针/题集结果在父目录；历史多源交付从Git和 `E:/gying-tools/releases/model-multi-source-20261207/` 追溯。
+上一JAR `66a5a2f7…` 与历史包保留在 `.local/runtime/backend`；回退须核当前身份正常排空，恢复对应不可变JAR再独立启动，保留当前state/配置/索引。上一版含项目客户端标识但仍误判`error:null`，回退可能恢复该故障。沿用既有备份，不新增迁移或备份计划。最终回执在 `E:/gying-tools/releases/responses-null-20261207/`；独立模型名阶段及冻结探针/题集结果仍在 `E:/gying-tools/releases/model-route-names-20261207/`，历史多源交付从Git和 `E:/gying-tools/releases/model-multi-source-20261207/` 追溯。
 
 ## 历史Agent部署基线（2026-11-03 21:12）
 

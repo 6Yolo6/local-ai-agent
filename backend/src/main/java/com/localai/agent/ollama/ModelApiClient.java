@@ -378,7 +378,7 @@ public class ModelApiClient {
             byte[] bytes = response.body().byteStream().readNBytes(1024 * 1024 + 1);
             if (bytes.length > 1024 * 1024) throw error("MODEL_RESPONSE_INVALID", "模型 API 响应过大");
             JsonNode parsed = parse(bytes);
-            if (!parsed.isObject() || parsed.has("error")) throw error("MODEL_RESPONSE_INVALID", "模型 API 响应无效");
+            if (!parsed.isObject() || parsed.hasNonNull("error")) throw error("MODEL_RESPONSE_INVALID", "模型 API 响应无效");
             return responses ? ResponsesProtocol.response(parsed) : parsed;
         } catch (RetryableFailure retryable) { throw retryable; }
         catch (java.io.InterruptedIOException timeout) {
