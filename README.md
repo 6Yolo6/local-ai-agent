@@ -4,7 +4,7 @@
 
 适合 4GB 显存电脑的本地只读查询助手：Vue 管理界面 → Spring Boot 工具循环 → Ollama / Qwen3 1.7B。支持连续对话、读取工作区源码、查询系统信息，查看真实模型与工具调用记录。
 
-2026-11-03 21:12（Asia/Shanghai）已上线GYING[角色、主题与历史实现](docs/gying-query-plan-v2.md)的Agent JAR055f1bdc…/代码15a2b8a8，旧7700正常停止，新PID38460独立受管运行；本机健康与加密检查点验证通过。配套Movie backend于21:47上线imagef2b7361b…/JAR1b8a09d5…；本机7个与公网7个入口分次通过，网站专项4轮机械通过，模型诊断满足2/未满足1/证据不足1、真人0。原15轮未整套重跑，第一阶段质量闭环仍未完成。影视研究保持独立指令4B，工作区聊天保持1.7B与只读边界；历史版本和本次证据见[运行记录](docs/local-setup.md)。
+2026-12-08 21:58（Asia/Shanghai）已上线M0桥接优化：Keep-Alive与有界长轮询，原租约/加密回执/只读边界保持，246项verify通过。现役JAR8a055bff…、独立受管PID25608；版本21同步，聊天/研究为chatflow GPT6.1-sol Responses，向量仍本地BGE-M3。真实空闲确认约13秒一次，网站只读问答单次attempt1成功；该样本不关闭历史AI质量与长稳待办，当前版本/限制及回退见[运行记录](docs/local-setup.md)。
 
 ## 当前能力
 
