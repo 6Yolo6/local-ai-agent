@@ -15,6 +15,7 @@ import java.io.IOException;
 import java.net.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.concurrent.*;
 
 /** Outbound-only catalog bridge: the local assistant remains bound to loopback. */
@@ -25,8 +26,10 @@ public class GyingBridge {
     private final AssistantService assistant; private final ObjectMapper mapper;
     private final HttpUrl origin; private final String tokenFile;
     private final OkHttpClient client = new OkHttpClient.Builder().proxy(Proxy.NO_PROXY)
-            .connectionPool(new ConnectionPool(0, 1, TimeUnit.SECONDS)).retryOnConnectionFailure(false)
+            .connectionPool(new ConnectionPool(4, 60, TimeUnit.SECONDS)).retryOnConnectionFailure(false)
             .followRedirects(false).followSslRedirects(false).callTimeout(5, TimeUnit.SECONDS).build();
+    private final OkHttpClient pollClient = client.newBuilder().callTimeout(16, TimeUnit.SECONDS)
+            .readTimeout(16, TimeUnit.SECONDS).build();
     private final ScheduledExecutorService worker = Executors.newScheduledThreadPool(1, r -> {
         Thread t = new Thread(r, "gying-catalog-bridge"); t.setDaemon(true); return t;
     });
@@ -38,6 +41,13 @@ public class GyingBridge {
     private final EncryptedAiState state;
     private volatile boolean stale;
     private volatile boolean blocked;
+    private volatile boolean pollingSupported = true;
+    private volatile boolean transportFailed;
+    private volatile Call idleCall;
+    private BasicFileAttributes tokenAttributes;
+    private String cachedToken;
+    private long tokenReadAt;
+    private final Object tokenLock = new Object();
     private final org.slf4j.Logger log=org.slf4j.LoggerFactory.getLogger(GyingBridge.class);
     public GyingBridge(AssistantService assistant,ObjectMapper mapper,String baseUrl,String tokenFile) {
         this(assistant,mapper,baseUrl,tokenFile,"","");
@@ -71,13 +81,13 @@ public class GyingBridge {
     }
     @EventListener(ApplicationReadyEvent.class) public void start() {
         if (!tokenFile.isBlank()) {
-            worker.scheduleWithFixedDelay(this::pollOnce, 0, 2, TimeUnit.SECONDS);
+            worker.schedule(this::runPoll, 0, TimeUnit.SECONDS);
             maintenance.scheduleWithFixedDelay(() -> {
-                if(blocked) return;
+                if(blocked || stopping || pollingSupported && pending == null) return;
                 renewOnce();
                 if(stopping) return;
                 try {
-                    String token = Files.readString(Path.of(tokenFile)).trim();
+                    String token = token();
                     post("api/internal/ai/heartbeat",mapper.createObjectNode(),token);
                     if (modelSettings != null) post("api/internal/ai/model-settings",
                             mapper.createObjectNode().put("appliedVersion", modelSettings.runtimeVersion()), token);
@@ -86,23 +96,47 @@ public class GyingBridge {
             },0,5,TimeUnit.SECONDS);
         }
     }
-    synchronized void pollOnce() {
+    private void runPoll() {
+        pollOnce(true);
+        if (!stopping && !blocked) {
+            worker.schedule(this::runPoll, transportFailed || !pollingSupported || pending != null ? 2 : 0, TimeUnit.SECONDS);
+        }
+    }
+    synchronized void pollOnce() { pollOnce(false); }
+    private synchronized void pollOnce(boolean wait) {
         if (stopping || blocked) return;
+        transportFailed = false;
         try {
             if(stale || pending!=null && !Instant.now().isBefore(Instant.parse(pending.path("retainUntil").asText()))) {
                 clear(); stale=false;
             }
-            String token=Files.readString(Path.of(tokenFile)).trim();
-            if(token.isEmpty())return;
+            String token=token();
+            if(token.isEmpty()) { transportFailed = true; return; }
             if(pending==null) {
-                if (modelSettings != null) {
+                JsonNode claim = null;
+                if (wait && pollingSupported) {
                     try {
-                        JsonNode settings = post("api/internal/ai/model-settings",
-                                mapper.createObjectNode().put("appliedVersion", modelSettings.runtimeVersion()), token);
-                        modelSettings.applySettings(settings);
-                    } catch (Exception ignored) { }
+                        claim = post("api/internal/ai/poll", mapper.createObjectNode()
+                                .put("appliedVersion", modelSettings == null ? 0 : modelSettings.runtimeVersion()), token);
+                        if (claim.path("pollProtocol").asInt() != 1) throw new UnsupportedPoll();
+                        if (modelSettings != null && claim.path("settings").has("profiles")) {
+                            modelSettings.applySettings(claim.path("settings"));
+                        }
+                    } catch (UnsupportedPoll error) {
+                        pollingSupported = false;
+                    }
                 }
-                JsonNode claim=post("api/internal/ai/claim",mapper.createObjectNode().put("leaseProtocol",1),token);
+                if (stopping) return;
+                if (claim == null || !pollingSupported) {
+                    if (modelSettings != null) {
+                        try {
+                            JsonNode settings = post("api/internal/ai/model-settings",
+                                    mapper.createObjectNode().put("appliedVersion", modelSettings.runtimeVersion()), token);
+                            modelSettings.applySettings(settings);
+                        } catch (Exception ignored) { }
+                    }
+                    claim = post("api/internal/ai/claim",mapper.createObjectNode().put("leaseProtocol",1),token);
+                }
                 if(!claim.has("jobId"))return;
                 String id=claim.path("jobId").asText(),lease=claim.path("lease").asText();
                 if(!validId(id) || !validId(lease))return;
@@ -126,7 +160,7 @@ public class GyingBridge {
         } catch(StaleJob e) {
             try { clear(); stale=false; } catch(RuntimeException failure) { block(); }
         } catch(RuntimeException e) { block(); }
-        catch(Exception e) { /* Keep the durable receipt and retry transport only. */ }
+        catch(Exception e) { transportFailed = true; }
     }
     void renewOnce() {
         ObjectNode current=pending;
@@ -134,7 +168,7 @@ public class GyingBridge {
         try {
             post("api/internal/ai/jobs/"+current.path("jobId").asText()+"/renew",
                     mapper.createObjectNode().put("lease",current.path("lease").asText()),
-                    Files.readString(Path.of(tokenFile)).trim());
+                    token());
         } catch(StaleJob e) { if(pending==current)stale=true; }
         catch(Exception ignored) { }
     }
@@ -151,10 +185,29 @@ public class GyingBridge {
     }
     private void clear() { if(state!=null)state.write(mapper.createObjectNode()); pending=null; }
     private void block() { blocked=true; log.error("GYing bridge stopped: private checkpoint could not be committed; operator review required"); }
+    private String token() throws IOException {
+        synchronized (tokenLock) {
+            BasicFileAttributes observed = Files.readAttributes(Path.of(tokenFile), BasicFileAttributes.class);
+            long now = System.nanoTime();
+            if (cachedToken == null || tokenAttributes == null || observed.size() != tokenAttributes.size()
+                    || !observed.lastModifiedTime().equals(tokenAttributes.lastModifiedTime())
+                    || !java.util.Objects.equals(observed.fileKey(), tokenAttributes.fileKey())
+                    || now - tokenReadAt >= TimeUnit.SECONDS.toNanos(2)) {
+                cachedToken = Files.readString(Path.of(tokenFile)).trim();
+                tokenAttributes = observed;
+                tokenReadAt = now;
+            }
+            return cachedToken;
+        }
+    }
     private JsonNode post(String path, ObjectNode body, String token) throws IOException {
         Request request=new Request.Builder().url(origin.newBuilder().addPathSegments(path).build())
                 .header("X-AI-Bridge-Token", token).post(RequestBody.create(body.toString(), MediaType.get("application/json"))).build();
-        try (Response response=client.newCall(request).execute()) {
+        boolean polling = path.equals("api/internal/ai/poll");
+        Call call = (polling ? pollClient : client).newCall(request);
+        if (polling) idleCall = call;
+        try (Response response=call.execute()) {
+            if (polling && (response.code() == 404 || response.code() == 405)) throw new UnsupportedPoll();
             if (response.code()==409) throw new StaleJob();
             if (!response.isSuccessful() || response.body()==null) throw new IOException("Bridge unavailable");
             byte[] bytes=response.body().byteStream().readNBytes(65537);
@@ -162,10 +215,14 @@ public class GyingBridge {
             JsonNode result=mapper.readTree(bytes);
             if (result==null || !result.isObject()) throw new IOException("Invalid bridge response");
             return result;
+        } finally {
+            if (polling && idleCall == call) idleCall = null;
         }
     }
     @PreDestroy public void close() {
         stopping=true; worker.shutdown();
+        Call waiting = idleCall;
+        if (waiting != null) waiting.cancel();
         try { if (!worker.awaitTermination(185, TimeUnit.SECONDS)) throw new IllegalStateException("Catalog bridge still processing a request"); }
         catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new IllegalStateException("Bridge drain interrupted"); }
         maintenance.shutdown();
@@ -175,4 +232,5 @@ public class GyingBridge {
         client.connectionPool().evictAll(); client.dispatcher().executorService().shutdown();
     }
     private static class StaleJob extends IOException { }
+    private static class UnsupportedPoll extends IOException { }
 }
